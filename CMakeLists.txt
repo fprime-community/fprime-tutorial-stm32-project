@@ -5,6 +5,7 @@
 
 cmake_minimum_required(VERSION 3.24.2)
 project(Stm32h7Project C CXX)
+enable_language(ASM)
 
 ###
 # F' Core Setup
@@ -17,3 +18,5 @@ fprime_setup_included_code()
 
 # This includes project-wide objects
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Stm32h7Project")
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/config")
+add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Stm32h7Project/Deployments/Stm32h7Deployment/")

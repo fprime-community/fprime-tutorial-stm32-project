@@ -19,4 +19,5 @@ register_fprime_module(
         "${CMAKE_CURRENT_LIST_DIR}/Stm32h7DeploymentTopology.cpp"
     DEPENDS
         Fw_Logger
+        FprimeStm32Allocator
 )
