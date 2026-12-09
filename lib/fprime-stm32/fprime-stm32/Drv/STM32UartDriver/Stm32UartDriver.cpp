@@ -16,12 +16,23 @@
 
 namespace {
 
-//! Single-instance callback trampoline: the HAL callbacks below are free
-//! functions with no user-context pointer, and the topology only ever
-//! instantiates one Stm32UartDriver per physical USART/UART peripheral.
-Stm32::Stm32UartDriver* s_instance = nullptr;
+//! Callback registry: the HAL callbacks below are free functions with no
+//! user-context pointer, only a raw UART_HandleTypeDef*, so mapping back to
+//! "which Stm32UartDriver instance owns this handle" needs a table rather
+//! than a single cached pointer -- that's what lets multiple instances
+//! (e.g. USART1 for the ground link and USART2 for a second radio) be open
+//! at the same time without one instance's ISR traffic misrouting to
+//! another's. Indexed by UsartInstance's own cardinality, matching the
+//! "named capacity constant" convention already used elsewhere in this
+//! codebase (e.g. Os::Baremetal::TaskRunner::TASK_CAPACITY).
+constexpr FwSizeType USART_INSTANCE_CAPACITY = 8;
 
-UART_HandleTypeDef* s_huart = nullptr;
+struct UartRegistryEntry {
+    UART_HandleTypeDef* handle = nullptr;
+    Stm32::Stm32UartDriver* component = nullptr;
+};
+
+UartRegistryEntry s_uartRegistry[USART_INSTANCE_CAPACITY];
 
 //! Convert a HAL-free UsartInstance to the corresponding HAL handle.
 UART_HandleTypeDef* toHalHandle(Stm32::UsartInstance instance) {
@@ -33,42 +44,42 @@ UART_HandleTypeDef* toHalHandle(Stm32::UsartInstance instance) {
     switch (instance) {
         case Stm32::UsartInstance::Usart1:
             #if USART1_UART_INSTANCE
-            return deviceHandle = &huart1;
+            deviceHandle = &huart1;
             #endif
             break;
         case Stm32::UsartInstance::Usart2:
             #if USART2_UART_INSTANCE
-            return deviceHandle = &huart2;
+            deviceHandle = &huart2;
             #endif
             break;
         case Stm32::UsartInstance::Usart3:
             #if USART3_UART_INSTANCE
-            return deviceHandle = &huart3;
+            deviceHandle = &huart3;
             #endif
             break;
         case Stm32::UsartInstance::Uart4:
             #if UART4_INSTANCE
-            return deviceHandle = &huart4;
+            deviceHandle = &huart4;
             #endif
             break;
         case Stm32::UsartInstance::Uart5:
             #if UART5_INSTANCE
-            return deviceHandle = &huart5;
+            deviceHandle = &huart5;
             #endif
             break;
         case Stm32::UsartInstance::Usart6:
             #if USART6_UART_INSTANCE
-            return deviceHandle = &huart6;
+            deviceHandle = &huart6;
             #endif
             break;
         case Stm32::UsartInstance::Uart7:
             #if UART7_INSTANCE
-            return deviceHandle = &huart7;
+            deviceHandle = &huart7;
             #endif
             break;
         case Stm32::UsartInstance::Uart8:
             #if UART8_INSTANCE
-            return deviceHandle = &huart8;
+            deviceHandle = &huart8;
             #endif
             break;
         default:
@@ -81,27 +92,54 @@ UART_HandleTypeDef* toHalHandle(Stm32::UsartInstance instance) {
 
 //! Map a HAL-free UsartInstance to its NVIC interrupt number.
 IRQn_Type toIrqn(Stm32::UsartInstance instance) {
+    IRQn_Type irqn = USART1_IRQn;
     switch (instance) {
         case Stm32::UsartInstance::Usart1:
-            return USART1_IRQn;
+            #if USART1_UART_INSTANCE
+            irqn = USART1_IRQn;
+            #endif
+            break;
         case Stm32::UsartInstance::Usart2:
-            return USART2_IRQn;
+            #if USART2_UART_INSTANCE
+            irqn = USART2_IRQn;
+            #endif
+            break;
         case Stm32::UsartInstance::Usart3:
-            return USART3_IRQn;
+            #if USART3_UART_INSTANCE
+            irqn = USART3_IRQn;
+            #endif
+            break;
         case Stm32::UsartInstance::Uart4:
-            return UART4_IRQn;
+            #if UART4_INSTANCE
+            irqn = UART4_IRQn;
+            #endif
+            break;
         case Stm32::UsartInstance::Uart5:
-            return UART5_IRQn;
+            #if UART5_INSTANCE
+            irqn = UART5_IRQn;
+            #endif
+            break;
         case Stm32::UsartInstance::Usart6:
-            return USART6_IRQn;
+            #if USART6_UART_INSTANCE
+            irqn = USART6_IRQn;
+            #endif
+            break;
         case Stm32::UsartInstance::Uart7:
-            return UART7_IRQn;
+            #if UART7_INSTANCE
+            irqn = UART7_IRQn;
+            #endif
+            break;
         case Stm32::UsartInstance::Uart8:
-            return UART8_IRQn;
+            #if UART8_INSTANCE
+            irqn = UART8_IRQn;
+            #endif
+            break;
         default:
             FW_ASSERT(false, static_cast<FwAssertArgType>(instance));
-            return USART1_IRQn;
+                irqn = USART1_IRQn;
+                break;
     }
+            return irqn;
 }
 
 //! Call the CubeMX-generated init function for the selected instance.
@@ -158,51 +196,89 @@ void callInstanceInit(Stm32::UsartInstance instance) {
 
 }  // namespace
 
+namespace {
+
+//! Look up which live Stm32UartDriver instance (if any) owns `huart`, by
+//! linear scan of the small (<=8-entry) registry. Negligible ISR cost, and
+//! the only way to resolve identity: the HAL calls these callbacks with no
+//! instance/context argument, only the raw handle pointer.
+Stm32::Stm32UartDriver* findUartComponent(UART_HandleTypeDef* huart) {
+    for (FwSizeType i = 0; i < USART_INSTANCE_CAPACITY; i++) {
+        if (s_uartRegistry[i].handle == huart && s_uartRegistry[i].component != nullptr) {
+            return s_uartRegistry[i].component;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
 extern "C" void HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart) {
     FW_ASSERT(huart != nullptr);
-    if (huart == s_huart && s_instance != nullptr) {
-        s_instance->signalTxComplete();
+    Stm32::Stm32UartDriver* const component = findUartComponent(huart);
+    if (component != nullptr) {
+        component->signalTxComplete();
     }
 }
 
 extern "C" void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size) {
     FW_ASSERT(huart != nullptr);
-    if (huart == s_huart && s_instance != nullptr) {
-        s_instance->signalRxChunk(Size);
+    
+    if (HAL_UARTEx_GetRxEventType(huart) == HAL_UART_RXEVENT_HT) {
+        return;
+    }
+    Stm32::Stm32UartDriver* const component = findUartComponent(huart);
+    if (component != nullptr) {
+        component->signalRxChunk(Size);
     }
 }
 
 extern "C" void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart) {
     FW_ASSERT(huart != nullptr);
-    if (huart == s_huart && s_instance != nullptr) {
-        s_instance->signalUartError(huart->ErrorCode);
+    Stm32::Stm32UartDriver* const component = findUartComponent(huart);
+    if (component != nullptr) {
+        component->signalUartError(huart->ErrorCode);
     }
 }
 
 namespace Stm32 {
 
 bool Stm32UartDriver ::hwOpen(UsartInstance instance, U32 preemptPriority, U32 subPriority, U32 requestedBaudRate,
-                               U32& outActualBaudRate) {
+                               TransferMode mode, U32& outActualBaudRate) {
     (void)requestedBaudRate;  // not used to configure the peripheral: CubeMX fixes the baud in usart.c
 
     UART_HandleTypeDef* const halHandle = toHalHandle(instance);
     FW_ASSERT(halHandle != nullptr, static_cast<FwAssertArgType>(instance));
-    const IRQn_Type irqn = toIrqn(instance);
 
-    // DMA1 clock/NVIC must be enabled before HAL_UART_MspInit() (invoked from
-    // MX_USARTn_UART_Init() -> HAL_UART_Init()) links and initializes the
-    // selected instance's TX/RX DMA streams.
-    MX_DMA_Init();
+    if (mode == TransferMode::DMA) {
+        // DMA1 clock/NVIC must be enabled before HAL_UART_MspInit() (invoked
+        // from MX_USARTn_UART_Init() -> HAL_UART_Init()) links and
+        // initializes the selected instance's TX/RX DMA streams.
+        MX_DMA_Init();
+    }
     callInstanceInit(instance);
+
+    if (mode == TransferMode::POLLED) {
+        // No DMA stream, no idle-line detection, no ISR callback routing --
+        // the peripheral itself is all a POLLED instance needs.
+        outActualBaudRate = halHandle->Init.BaudRate;
+        return true;
+    }
 
     // Not configured by CubeMX: the USART global interrupt is required for
     // HAL_UARTEx_ReceiveToIdle_DMA()'s idle-line detection, which only the
     // USART peripheral (not the DMA streams) can signal.
+    const IRQn_Type irqn = toIrqn(instance);
     HAL_NVIC_SetPriority(irqn, preemptPriority, subPriority);
     HAL_NVIC_EnableIRQ(irqn);
 
-    s_instance = this;
-    s_huart = halHandle;
+    // Registered by instance index (bounds-safe: the enum itself can't
+    // index outside the table), not a single shared pointer -- this is
+    // what makes a second, simultaneously-open instance safe.
+    FW_ASSERT(static_cast<FwSizeType>(instance) < USART_INSTANCE_CAPACITY,
+              static_cast<FwAssertArgType>(instance));
+    s_uartRegistry[static_cast<FwSizeType>(instance)] = {halHandle, this};
+
     this->m_txDmaBusy = false;
     this->m_rxChunkReady = false;
     this->m_rxChunkLen = 0;
@@ -220,10 +296,35 @@ bool Stm32UartDriver ::hwOpen(UsartInstance instance, U32 preemptPriority, U32 s
     return true;
 }
 
+bool Stm32UartDriver ::hwPolledTransmit(const U8* data, FwSizeType len, U32 timeoutMs) {
+    UART_HandleTypeDef* const halHandle = toHalHandle(this->m_instance);
+    FW_ASSERT(halHandle != nullptr);
+    const HAL_StatusTypeDef status =
+        HAL_UART_Transmit(halHandle, const_cast<U8*>(data), static_cast<uint16_t>(len), timeoutMs);
+    if (status != HAL_OK) {
+        Fw::LogStringArg _op("Transmit");
+        this->log_WARNING_HI_HalError(_op, static_cast<I32>(status));
+        return false;
+    }
+    return true;
+}
+
+bool Stm32UartDriver ::hwPolledReceiveByte(U8& outByte) {
+    UART_HandleTypeDef* const halHandle = toHalHandle(this->m_instance);
+    FW_ASSERT(halHandle != nullptr);
+    // Timeout 0: return immediately with HAL_TIMEOUT if no byte is already
+    // in the peripheral's data register, instead of blocking poll() -- this
+    // is a non-blocking peek, not a watchdog-bounded wait.
+    const HAL_StatusTypeDef status = HAL_UART_Receive(halHandle, &outByte, 1, 0);
+    return status == HAL_OK;
+}
+
 bool Stm32UartDriver ::hwStartTx(const U8* data, FwSizeType len) {
+    UART_HandleTypeDef* const halHandle = toHalHandle(this->m_instance);
+    FW_ASSERT(halHandle != nullptr);
     Stm32::CleanDCacheForDma(data, len);
     const HAL_StatusTypeDef status =
-        HAL_UART_Transmit_DMA(s_huart, const_cast<U8*>(data), static_cast<uint16_t>(len));
+        HAL_UART_Transmit_DMA(halHandle, const_cast<U8*>(data), static_cast<uint16_t>(len));
     if (status != HAL_OK) {
         Fw::LogStringArg _op("Transmit_DMA");
         this->log_WARNING_HI_HalError(_op, static_cast<I32>(status));
@@ -233,7 +334,7 @@ bool Stm32UartDriver ::hwStartTx(const U8* data, FwSizeType len) {
 }
 
 void Stm32UartDriver ::hwAbortTx() {
-    (void)HAL_UART_AbortTransmit(s_huart);
+    (void)HAL_UART_AbortTransmit(toHalHandle(this->m_instance));
 }
 
 void Stm32UartDriver ::hwInvalidateRxStaging() {
@@ -241,17 +342,21 @@ void Stm32UartDriver ::hwInvalidateRxStaging() {
 }
 
 I32 Stm32UartDriver ::hwRestartRx() {
+    UART_HandleTypeDef* const halHandle = toHalHandle(this->m_instance);
+    FW_ASSERT(halHandle != nullptr);
     const HAL_StatusTypeDef status =
-        HAL_UARTEx_ReceiveToIdle_DMA(s_huart, this->m_rxStaging, static_cast<uint16_t>(RX_STAGING_SIZE));
+        HAL_UARTEx_ReceiveToIdle_DMA(halHandle, this->m_rxStaging, static_cast<uint16_t>(RX_STAGING_SIZE));
     return static_cast<I32>(status);
 }
 
 void Stm32UartDriver ::hwAbortRx() {
-    (void)HAL_UART_AbortReceive(s_huart);
+    (void)HAL_UART_AbortReceive(toHalHandle(this->m_instance));
 }
 
 void Stm32UartDriver ::hwClearUartError() {
-    s_huart->ErrorCode = HAL_UART_ERROR_NONE;
+    UART_HandleTypeDef* const halHandle = toHalHandle(this->m_instance);
+    FW_ASSERT(halHandle != nullptr);
+    halHandle->ErrorCode = HAL_UART_ERROR_NONE;
 }
 
 void Stm32UartDriver ::hwClassifyUartError(U32 errorCode, bool& isRxAffecting, bool& isDmaAffecting) {
