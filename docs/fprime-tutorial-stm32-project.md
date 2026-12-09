@@ -8,7 +8,7 @@ This tutorial targets F´ users deploying an F´ project on any F´-supported ST
 This tutorial walks through creating, building, and deploying an F´ project on any Arm Cortex®-M-based STM32 microcontroller using the `fprime-stm32` and [`fprime-baremetal`](https://github.com/fprime-community/fprime-baremetal) libraries.
 
 > [!TIP]
-> The Reference Project for this tutorial is located at the [Fprime Baremetal Reference Project](https://github.com/Iva-L/fprime-baremetal-reference/tree/library-fprime-stm32). If you are stuck at some point during this tutorial, you may refer to that reference as the "solution".
+> This repository contains both this tutorial and the finished reference project it describes ([`Stm32h7Project/`](https://github.com/Iva-L/fprime-tutorial-stm32-project/tree/master/Stm32h7Project)). If you are stuck at some point during this tutorial, you may refer to that project as the "solution".
 
 ## Prerequisites
 
@@ -882,7 +882,7 @@ To run the project on an STM32 microcontroller, you flash the ELF/HEX artifact p
 
 If you are using VSCode, you can integrate the flashing process into your development workflow by using the [Cortex-Debug](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug) extension. This allows you to flash and debug your STM32 project directly from the IDE. After installing the extension, configure your `launch.json` to point to your SWD/JTAG debugger and the ELF artifact produced by the build. You can then use the VSCode debugger to flash the board and start a debugging session.
 
-**Example `launch.json` Configuration.** Here is an example configuration snippet for `launch.json` using the Cortex-Debug extension and and the STLink server:
+**Example `launch.json` Configuration.** Here is an example configuration snippet for `launch.json` using the Cortex-Debug extension and the STLink server:
 
 ```json
 {
@@ -926,7 +926,7 @@ which STM32CubeProgrammer
 
 ```shell
 # In stm32h7-project
-fprime-gds --dictionary build-artifacts/stm32h7/Stm32h7Project_Deployments_Stm32h7Deployment/dict/Stm32h7Project_Deployments_Stm32h7DeploymentTopologyDictionary.json --communication-selection uart --uart-device /dev/ttyACM0 --uart-baud 115200 --no-app
+fprime-gds --dictionary build-artifacts/stm32h7/Stm32h7Project_Deployments_Stm32h7Deployment/dict/Stm32h7DeploymentTopologyDictionary.json --communication-selection uart --uart-device /dev/ttyACM0 --uart-baud 115200 --no-app
 ```
 
 `--no-app` tells `fprime-gds` not to launch a deployment binary itself — the binary is already running on the board, not on your host — and `--communication-selection uart` with the matching `--uart-device`/`--uart-baud` (115200, matching the USART1 configuration from step 7) tells it how to reach the board instead of the default TCP/IP transport.
@@ -956,7 +956,7 @@ Then launch it exactly as you launched `fprime-gds` above, just swapping the com
 
 ```sh
 # In stm32h7-project
-fprime-yamcs --dictionary build-artifacts/stm32h7/Stm32h7Project_Deployments_Stm32h7Deployment/dict/Stm32h7Project_Deployments_Stm32h7DeploymentTopologyDictionary.json --communication-selection uart --uart-device /dev/ttyACM0 --uart-baud 115200 --no-app
+fprime-yamcs --dictionary build-artifacts/stm32h7/Stm32h7Project_Deployments_Stm32h7Deployment/dict/Stm32h7DeploymentTopologyDictionary.json --communication-selection uart --uart-device /dev/ttyACM0 --uart-baud 115200 --no-app
 ```
 
 > [!TIP]
