@@ -111,9 +111,20 @@ git submodule update --init --recursive
 
 Add the `fprime-stm32` package as a submodule inside the `lib/` directory of your project:
 ```sh
-git submodule add https://github.com/fprime-community/fprime-stm32.git lib/fprime-stm32 # Update this URL when fprime-stm32 library releases
+git submodule add https://github.com/fprime-community/fprime-stm32.git lib/fprime-stm32
 git submodule update --init --recursive
 ```
+
+> [!IMPORTANT]
+> `fprime-bootstrap` pins your project's `lib/fprime` to a specific tagged F´ release, and `requirements.txt` installs the matching Python tooling for that tag. `fprime-stm32` and `fprime-baremetal` are developed against F´'s `devel` branch, not that tag — until `fprime-stm32` cuts a release pinned to a specific F´ version (at which point this tutorial will pin `lib/fprime-stm32` to that release tag instead of tracking `devel`), you should bring `lib/fprime` forward to `devel` yourself and reinstall against it:
+> ```sh
+> # In stm32h7-project, with fprime-venv activated
+> cd lib/fprime
+> git checkout devel && git pull
+> cd ../..
+> pip install -r requirements.txt --upgrade
+> ```
+> Skipping this can surface as an FPP symbol that doesn't exist yet in your pinned `fprime` tag (e.g. a config constant a newer `fprime-stm32` template references) or a `fprime-util`/`fprime-gds` version mismatch with what `fprime-stm32` was built against.
 
 Finally, edit the `settings.ini` file in your root project directory to register both libraries' search paths. Add the following line just below `framework_path: ./lib/fprime`:
 
