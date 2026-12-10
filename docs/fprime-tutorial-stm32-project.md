@@ -889,7 +889,47 @@ Add `--coverage` to `fprime-util check` to also produce a coverage report (this 
 
 **Goal.** Flash the compiled deployment onto the target board and confirm it runs.
 
-To run the project on an STM32 microcontroller, you flash the ELF/HEX artifact produced in step 9 onto the device over its SWD/JTAG debug port. This can be done using a variety of tools depending on your development environment and the specific STM32 board you are using. Common tools include STM32CubeProgrammer, OpenOCD, or a dedicated JTAG/SWD debugger.
+To run the project on an STM32 microcontroller, you flash the ELF artifact produced in step 9 onto the device over its SWD/JTAG debug port. This can be done using a variety of tools depending on your development environment and the specific STM32 board you are using. Common tools include STM32CubeProgrammer, OpenOCD, or a dedicated JTAG/SWD debugger.
+
+### 10a. Flashing with the `flash-stlink` Python Tool
+
+**Goal.** Flash a built deployment onto the board over ST-LINK with one command, without hand-typing the ELF path or the STM32CubeProgrammer invocation.
+
+**Rationale.** `fprime-stm32` ships a small standalone script, `lib/fprime-stm32/tools/flash-stlink/flash.py`, that wraps [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html)'s `STM32_Programmer_CLI` for the common case: connect over ST-LINK/SWD, flash, verify, and reset. It is not an installable package — there is nothing to `pip install`, just a script you invoke directly. It finds `STM32_Programmer_CLI` for you (either on your `PATH` or in the STM32CubeProgrammer bundle under `~/.local/share/stm32cube/bundles/programmer`), reads your project's
+`settings.ini` to determine the default toolchain, and lists every built deployment it finds under `build-artifacts/<toolchain>/`.
+
+**Prerequisites.** [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html) installed (for `STM32_Programmer_CLI`) and an ST-LINK probe connected to your board — the on-board STLINK-V3E on the STM32H753I-EVAL2 works out of the box.
+
+**Execution.** From your project root, with your deployment already built (step 9):
+
+```sh
+# In stm32h7-project
+python3 lib/fprime-stm32/tools/flash-stlink/flash.py
+```
+
+Running it with no arguments lists every built deployment and prompts you to pick one interactively:
+
+```
+Available built deployments:
+  1. Stm32h7Project_Deployments_Stm32h7Deployment
+Select deployment (number or name):
+```
+
+If you only have one deployment, just name it directly to skip the prompt:
+
+```sh
+python3 lib/fprime-stm32/tools/flash-stlink/flash.py Stm32h7Project_Deployments_Stm32h7Deployment
+```
+
+Other useful flags:
+- `--list` — print the built deployments and exit, without flashing anything.
+- `--dry-run` — print the `STM32_Programmer_CLI` command it would run, without connecting to the board. Useful to confirm it found the right image and programmer before you actually flash.
+- `--serial <serial>` — select a specific ST-LINK probe when more than one is connected.
+- `--build-dir <dir>` — flash straight from a CMake build directory's `bin/<toolchain>/` instead of the installed `build-artifacts/` tree.
+
+**Verification.** A successful run prints the deployment name, the resolved ELF path, and the `STM32_Programmer_CLI` path it used, then the programmer's own connect/flash/verify/reset output. A non-zero exit code (and a `STM32CubeProgrammer failed with exit code ...` message) means the flash failed — check that the board is powered, the ST-LINK is connected, and no other debugger session (e.g. an open Cortex-Debug session, see step 10b) is already holding the SWD connection.
+
+### 10b. Flashing and Debugging with an IDE
 
 If you are using VSCode, you can integrate the flashing process into your development workflow by using the [Cortex-Debug](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug) extension. This allows you to flash and debug your STM32 project directly from the IDE. After installing the extension, configure your `launch.json` to point to your SWD/JTAG debugger and the ELF artifact produced by the build. You can then use the VSCode debugger to flash the board and start a debugging session.
 
