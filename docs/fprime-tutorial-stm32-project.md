@@ -8,7 +8,7 @@ This tutorial targets F´ users deploying an F´ project on any F´-supported ST
 This tutorial walks through creating, building, and deploying an F´ project on any Arm Cortex®-M-based STM32 microcontroller using the `fprime-stm32` and [`fprime-baremetal`](https://github.com/fprime-community/fprime-baremetal) libraries.
 
 > [!TIP]
-> This repository contains both this tutorial and the finished reference project it describes ([`Stm32h7Project/`](https://github.com/Iva-L/fprime-tutorial-stm32-project/tree/master/Stm32h7Project)). If you are stuck at some point during this tutorial, you may refer to that project as the "solution".
+> This repository contains both this tutorial and the finished reference project it describes ([`Stm32h7Project/`](https://github.com/fprime-community/fprime-tutorial-stm32-project)). If you are stuck at some point during this tutorial, you may refer to that project as the "solution".
 
 ## Prerequisites
 
