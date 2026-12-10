@@ -210,9 +210,7 @@ Here is an example of how to create a STM32CubeMX project for the STM32H753XIH6 
 
 ### 1. Open STM32CubeMX and select "ACCESS TO MCU SELECTOR".
 
-<p align="center">
-  <img src="img/mcu-selector.png" alt="Main STM32CubeMX Window" width="500">
-</p>
+![Main STM32CubeMX Window](img/mcu-selector.png)
 
 > [!NOTE]
 > If you will be working on a commercial STM32 development board, select "ACCESS TO BOARD SELECTOR" and make sure to select the correct board to ensure proper configuration and initialization.
@@ -221,9 +219,7 @@ Here is an example of how to create a STM32CubeMX project for the STM32H753XIH6 
 
 For this project, we will be using the STM32H753XIH6 MCU:
 
-<p align="center">
-  <img src="img/chip-selection.png" alt="STM32H753XIH6 MCU Selection" width="1024">
-</p>
+![STM32H753XIH6 MCU Selection](img/chip-selection.png)
 
 > [!NOTE]
 > This MCU has a Memory Protection Unit (MPU) and supports various high-speed peripherals, making it suitable for complex embedded applications, but it's not yet supported by `fprime-stm32`. Select no when prompted after clicking "Start Project" to enable the MPU.
@@ -235,9 +231,7 @@ With the STM32CubeMX project open, we can now proceed to configure the periphera
 ### 1. One GPIO pin as an output to control an LED _(GPIO_PORT_F, GPIO_PIN_10)_.
 * For this, select pin PF10 in the pinout view and configure it as an output:
 
-<p align="center">
-  <img src="img/pf10-gpio.png" alt="GPIO Pin Configuration" width="350">
-</p>
+![GPIO Pin Configuration](img/pf10-gpio.png)
 
 
 ### 2. One UART interface for serial communication _(USART1)_.
@@ -249,27 +243,21 @@ With the STM32CubeMX project open, we can now proceed to configure the periphera
 
 * It is necessary for `USART1` to have DMA enabled for efficient data transfer. DMA moves this transfer off the CPU entirely — the `Stm32UartDriver` stages TX/RX data in DMA-accessible buffers in AXI SRAM rather than in CPU-only DTCM, so the transfer proceeds independently of the cyclic executive's dispatch loop. As this port will be used for communication with the gds system, make sure to enable DMA for both TX (`DMA_Stream_0`) and RX (`DMA_Stream_1`) channels in the STM32CubeMX configuration by clicking the "ADD" button.
 
-<p align="center">
-  <img src="img/usart1-dma.png" alt="USART1 DMA Configuration" width="500">
-</p>
+![USART1 DMA Configuration](img/usart1-dma.png)
 
 <div style="display: flex; gap: 20px; justify-content: center;">
 <div>
 
 * `USART1_TX` will be configured on pin `PB14`, as we are working on the STM32H753I-EVAL2 development board, and this pin corresponds to the TX function for USART1 on this board.
 
-<p align="center">
-  <img src="img/usart1-tx-pin.png" alt="USART1 TX Pin Configuration" width="350">
-</p>
+![USART1 TX Pin Configuration](img/usart1-tx-pin.png)
 </div>
 
 <div>
 
 * `USART1_RX` will be configured on pin `PB15`, as this pin corresponds to the RX function for USART1 on the STM32H753I-EVAL2 development board.
 
-<p align="center">
-  <img src="img/usart1-rx-pin.png" alt="USART1 RX Pin Configuration" width="350">
-</p>
+![USART1 RX Pin Configuration](img/usart1-rx-pin.png)
 </div>
 </div>
 
@@ -326,9 +314,7 @@ Because TIM2 is used as a custom microsecond clock, it is necessary to configure
 
 * First go to System Core -> RCC (Reset and Clock Control) and configure the High Speed External (HSE) clock as Crystal/Ceramic Resonator.
 
-<p align="center">
-  <img src="img/rcc-config.png" alt="RCC Configuration" width="350">
-</p>
+![RCC Configuration](img/rcc-config.png)
 
 * Then, go to the clock configuration window and ensure that the HSE clock is selected as the PLL source for the system clock and modify the prescalers as needed to achieve the desired system clock frequency. Because for this MCU the maximum system clock frequency is 480 MHz, the prescalers were configured as follows:
 
@@ -350,9 +336,7 @@ Because TIM2 is used as a custom microsecond clock, it is necessary to configure
 | `D3PPRE` | /2 |
 </div>
 
-<p align="center">
-  <img src="img/system-clock-config.png" alt="System Clock Configuration" width="1024">
-</p>
+![System Clock Configuration](img/system-clock-config.png)
 
 </div>
 
@@ -364,22 +348,16 @@ Because TIM2 is used as a custom microsecond clock, it is necessary to configure
 TIM2 is configured as a custom microsecond clock for precise timing operations, replacing the default system tick timer. This is the hardware counter the `Os::RawTime` OSAL delegate reads from — a free-running 1 MHz timer gives microsecond-resolution timestamps with none of the drift or syscall overhead a software-maintained tick would introduce. To configure it, first enable the TIM2 peripheral clock and set up the timer for a 1 MHz frequency to achieve microsecond resolution.
 
 * Go to `Timers -> TIM2 -> Mode` and configure its source as the internal clock.
-<p align="center">
-  <img src="img/tim2-mode.png" alt="TIM2 Mode Configuration" width="500">
-</p>
+![TIM2 Mode Configuration](img/tim2-mode.png)
 
 * Set the prescaler to achieve a `1 MHz` timer clock. For this project the `APB1` timer clock is `240 MHz`, so the prescaler should be set to `239` — this is the value CubeMX writes as `htim2.Init.Prescaler` in the generated `Core/Src/tim.c`, and `239 + 1 = 240` divides 240 MHz down to exactly 1 MHz. `Period` is left at the full 32-bit range (`4294967295`) so TIM2 free-runs; `Os::RawTime` reads this counter and folds in an overflow count to build a 64-bit microsecond timestamp (see `Hardware/config/src/tim2_clock.cpp`).
-<p align="center">
-  <img src="img/tim2-config.png" alt="TIM2 Configuration" width="500">
-</p>
+![TIM2 Configuration](img/tim2-config.png)
 
 > [!TIP]
 > Look at your APB1 timer clock frequency to achieve the desired 1 MHz timer clock. You can calculate the prescaler value as `(APB1 timer clock / 1 MHz) - 1`.
 
 * Finally, enable the `TIM2` interrupt, as the timer will generate update events that drive the microsecond clock and rate groups.
-<p align="center">
-  <img src="img/tim2-irq.png" alt="TIM2 Interrupt Configuration" width="500">
-</p>
+![TIM2 Interrupt Configuration](img/tim2-irq.png)
 
 ### 5. Generate the project directly into `Hardware/stm32h753_hal/` (Toolchain/IDE must be set to "CMake").
 
@@ -396,15 +374,11 @@ Also, it is important to ensure the toolchain is set to **"CMake"** in the STM32
 
 If you are working with the STM32H753 series, your project directory should be named `stm32h753_hal` and placed under the `Hardware/` subdirectory:
 
-<p align="center">
-  <img src="img/project-config.png" alt="Project Configuration" width="1024">
-</p>
+![Project Configuration](img/project-config.png)
 
 For CubeMX to generate all the HAL libraries inside the `Drivers/` directory, make sure that "Generate peripheral initialization as a pair of `.c/.h` files" as well as "Copy all used libraries into the project folder" are enabled in the CubeMX project settings. You can find these options under **Project Manager -> Code Generator**:
 
-<p align="center">
-  <img src="img/code-generator.png" alt="Code Generator Configuration" width="1024">
-</p>
+![Code Generator Configuration](img/code-generator.png)
 
 Now that you have configured the project settings and ensured the toolchain is set to "CMake", select **"Project -> Generate Code"** to generate the project files into the specified directory.
 
