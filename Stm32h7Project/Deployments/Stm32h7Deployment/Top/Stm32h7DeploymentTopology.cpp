@@ -65,7 +65,9 @@ void configureTopology() {
     // Command sequencer needs to allocate memory to hold contents of command sequences
     cmdSeq.allocateBuffer(0, Stm32::getBootstrapAllocator(), 5 * 1024);
 
-    // PrmDb file name must be supplied by the using topology
+    // PrmDb file name must be supplied by the using topology. MicroFs only accepts canonical
+    // "/bin<N>/file<M>" paths, so alias the human-readable name onto a bin0 slot.
+    Os::Baremetal::MicroFs::registerAlias("PrmDb.dat", "/bin0/file1");
     FileHandling::prmDb.configure("PrmDb.dat");
 
     // Open the UART driver using the USART1 instance and the specified interrupt priorities and baud rate.
